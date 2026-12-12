@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Abo Remas</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; padding: 16px; background: #f6f7f9; color: #1a1a1a; font-family: -apple-system, "Segoe UI", Tahoma, Arial, sans-serif; font-size: 16px; line-height: 1.6; }
+h1 { font-size: 20px; margin: 0 0 16px; text-align: center; }
+h2 { font-size: 17px; margin: 0 0 10px; }
+.card { background: #fff; border: 1px solid #e3e6ea; border-radius: 10px; padding: 14px; margin-bottom: 16px; }
+label { display: block; font-weight: 600; margin: 12px 0 6px; }
+label:first-child { margin-top: 0; }
+input, textarea { width: 100%; padding: 10px; font: inherit; border: 1px solid #ccd2d9; border-radius: 8px; background: #fff; }
+textarea { min-height: 84px; resize: vertical; }
+button { width: 100%; margin-top: 16px; padding: 12px; font: inherit; font-weight: 700; color: #fff; background: #1f6feb; border: 0; border-radius: 8px; }
+button:disabled { opacity: .6; }
+#msg { margin-top: 12px; padding: 10px; border-radius: 8px; display: none; }
+#msg.ok { display: block; background: #e7f6ec; color: #14632f; }
+#msg.err { display: block; background: #fdeaea; color: #8a1c1c; }
+.entry { padding: 10px 0; }
+.entry + .entry { border-top: 1px solid #e3e6ea; }
+.entry .n { font-weight: 700; color: #555; }
+.entry div { white-space: pre-wrap; overflow-wrap: break-word; }
+.muted { color: #777; font-size: 14px; }
+</style>
+</head>
+<body>
+<h1>Abo Remas</h1>
+<form id="f" class="card">
+  <label for="name">الاسم</label>
+  <input id="name" required autocomplete="off">
+  <label for="code">الكود</label>
+  <input id="code" required autocomplete="off">
+  <label for="section">الفصل</label>
+  <input id="section" required autocomplete="off">
+  <label for="teacher">القائم بالتدريس فى السكشن</label>
+  <input id="teacher" required autocomplete="off">
+  <label for="problem">المشكلة</label>
+  <textarea id="problem" required></textarea>
+  <button id="send" type="submit">إرسال</button>
+  <div id="msg"></div>
+</form>
+<div class="card">
+  <h2>الردود</h2>
+  <div id="list"><span class="muted">جارٍ التحميل...</span></div>
+</div>
+<script>
+var API = 'https://script.google.com/macros/s/AKfycbxkKqQdNx8IXTXliHHBSnHHX4vYHhHOqsnZhaMYa4KUgAkE52LAqQZjKZWAlEHRB84/exec';
+var labels = ['الاسم', 'الكود', 'الفصل', 'القائم بالتدريس فى السكشن', 'المشكلة'];
+var lastCount = -1;
+var seq = 0;
+
+function render(rows) {
+  var list = document.getElementById('list');
+  list.textContent = '';
+  if (!rows || !rows.length) {
+    var p = document.createElement('span');
+    p.className = 'muted';
+    p.textContent = 'لسه مفيش ردود.';
+    list.appendChild(p);
+    return;
+  }
+  rows.forEach(function (row, i) {
+    var box = document.createElement('div');
+    box.className = 'entry';
+    var head = document.createElement('div');
+    head.className = 'n';
+    head.textContent = (i + 1) + '.';
+    box.appendChild(head);
+    row.forEach(function (v, j) {
+      var line = document.createElement('div');
+      line.textContent = labels[j] + ': ' + v;
+      box.appendChild(line);
+    });
+    list.appendChild(box);
+  });
+}
+
+function loadList(done) {
+  var cb = 'cb' + (++seq);
+  var script = document.createElement('script');
+  var finished = false;
+  function cleanup() {
+    if (finished) return;
+    finished = true;
+    try { delete window[cb]; } catch (e) { window[cb] = undefined; }
+    if (script.parentNode) script.parentNode.removeChild(script);
+    if (done) done();
+  }
+  window[cb] = function (data) {
+    if (data && data.rows) {
+      lastCount = data.rows.length;
+      render(data.rows);
+    }
+    cleanup();
+  };
+  script.onerror = cleanup;
+  script.src = API + '?api=list&callback=' + cb + '&t=' + Date.now();
+  document.body.appendChild(script);
+  setTimeout(cleanup, 12000);
+}
+
+function showMsg(kind, text) {
+  var msg = document.getElementById('msg');
+  msg.className = kind;
+  msg.textContent = text;
+}
+
+function waitForCount(target, tries) {
+  if (tries <= 0) {
+    showMsg('err', 'مقدرناش نتأكد إن الرد اتسجل. جرّب تاني.');
+    document.getElementById('send').disabled = false;
+    return;
+  }
+  setTimeout(function () {
+    loadList(function () {
+      if (lastCount >= target) {
+        document.getElementById('send').disabled = false;
+        showMsg('ok', 'تم التسجيل، وشوف بياناتك تحت في القائمة.');
+        window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+      } else {
+        waitForCount(target, tries - 1);
+      }
+    });
+  }, 1500);
+}
+
+document.getElementById('f').addEventListener('submit', function (e) {
+  e.preventDefault();
+  var msg = document.getElementById('msg');
+  msg.className = '';
+  var data = {
+    name: document.getElementById('name').value.trim(),
+    code: document.getElementById('code').value.trim(),
+    section: document.getElementById('section').value.trim(),
+    teacher: document.getElementById('teacher').value.trim(),
+    problem: document.getElementById('problem').value.trim()
+  };
+  if (!data.name || !data.code || !data.section || !data.teacher || !data.problem) {
+    showMsg('err', 'كل الحقول مطلوبة.');
+    return;
+  }
+  var btn = document.getElementById('send');
+  btn.disabled = true;
+  var target = (lastCount < 0 ? 0 : lastCount) + 1;
+  fetch(API, {
+    method: 'POST',
+    mode: 'no-cors',
+    headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+    body: JSON.stringify(data)
+  }).then(function () {
+    document.getElementById('f').reset();
+    waitForCount(target, 8);
+  }).catch(function () {
+    btn.disabled = false;
+    showMsg('err', 'حصلت مشكلة في الاتصال، جرّب تاني.');
+  });
+});
+
+loadList();
+setInterval(function () { loadList(); }, 10000);
+</script>
+</body>
+</html>
